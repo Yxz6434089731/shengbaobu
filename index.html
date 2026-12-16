@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>生保部工作台</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px; background: #f5f6fa; color: #222;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 19px; text-align: center; margin: 6px 0 12px; }
+  .tabs {
+    display: flex; background: #e8eefc; border-radius: 12px; padding: 4px; margin-bottom: 12px; gap: 4px;
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 10px 6px; border-radius: 9px; font-size: 14px;
+    font-weight: 600; color: #444; cursor: pointer; user-select: none;
+  }
+  .tab.active { background: #1677ff; color: #fff; box-shadow: 0 2px 8px rgba(22,119,255,.25); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.04);
+  }
+  .label { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  input, textarea, select {
+    width: 100%; border: 1px solid #e5e7eb; background: #f8fafc;
+    border-radius: 10px; padding: 10px 12px; font-size: 15px; outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: #1677ff; background:#fff; }
+  textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .img-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .img-box { position: relative; width: 96px; height: 128px; border-radius: 8px; overflow: hidden; background:#eee; }
+  .img-box img { width: 100%; height: 100%; object-fit: cover; }
+  .del {
+    position: absolute; top: 4px; right: 4px; width: 22px; height: 22px;
+    border-radius: 50%; background: rgba(0,0,0,.6); color:#fff; text-align:center;
+    line-height: 20px; font-size: 16px; cursor: pointer;
+  }
+  .add-btn {
+    width: 96px; height: 128px; border: 1.5px dashed #bbb; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: #999; font-size: 30px; background: #fafafa; cursor: pointer;
+  }
+  .btn {
+    width: 100%; border: 0; border-radius: 10px; padding: 13px; font-size: 16px;
+    font-weight: 600; color: #fff; background: #1677ff; cursor: pointer;
+    margin: 4px 0 10px;
+  }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn.green { background: #10b981; }
+  .btn.orange { background: #f59e0b; }
+  .btn.gray { background: #64748b; }
+  .result {
+    background: #f0f7ff; border: 1px solid #91caff; border-radius: 10px;
+    padding: 12px; font-size: 15px; line-height: 1.7; white-space: pre-wrap;
+    word-break: break-all; user-select: all;
+  }
+  .hint { font-size: 12px; color: #888; margin-top: 6px; line-height: 1.5; }
+  details summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+  .debug { font-size: 12px; color:#666; line-height: 1.6; margin-top:8px; word-break: break-all; }
+  table.edit-table {
+    width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px;
+  }
+  table.edit-table th, table.edit-table td {
+    border: 1px solid #d1d5db; padding: 6px; text-align: center;
+  }
+  table.edit-table th { background: #f3f6fb; }
+  tr.warn-yellow td { background: #fff7cc; }
+  tr.warn-red td { background: #ffd6d6; }
+  .badge-yellow { background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:6px; font-size:11px; }
+  .badge-red { background:#fee2e2; color:#991b1b; padding:1px 6px; border-radius:6px; font-size:11px; }
+  .badge-ok { background:#dcfce7; color:#166534; padding:1px 6px; border-radius:6px; font-size:11px; }
+  .preview-wrap { overflow-x: auto; margin-top: 10px; background:#fff; padding:8px; border:1px solid #e5e7eb; border-radius:8px; }
+  .preview-wrap table { border-collapse: collapse; margin: 0 auto; font-family: "宋体", SimSun, serif; font-size: 12pt; }
+  .preview-wrap th, .preview-wrap td { border: 1px solid #000; padding: 4px 8px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>生保部工作台</h1>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="check">考勤缺卡核对</div>
+    <div class="tab" data-tab="dorm">晚就寝报备成表</div>
+    <div class="tab" data-tab="roster">花名册</div>
+  </div>
+
+  <!-- ================= Tab 1: 考勤缺卡核对 ================= -->
+  <div class="panel active" id="panel-check">
+    <div class="card">
+      <div class="label">目标中队</div>
+      <input id="squad" placeholder="例如：2321、2624" />
+      <div class="hint">如果粘贴的报备文字里有“2321中队”，不填这里也会自动识别。</div>
+    </div>
+
+    <div class="card">
+      <div class="label">打卡明细截图（可多张）</div>
+      <input id="fileInput" type="file" accept="image/*" multiple hidden />
+      <div class="img-list" id="imgList"></div>
+      <div class="hint">支持一次选多张，重复出现的人会自动去重。</div>
+    </div>
+
+    <div class="card">
+      <div class="label">本中队报备文字（已报备的不通报）</div>
+      <textarea id="report" placeholder="例如：&#10;2321中队&#10;应到：59人 实到：58人 未到：1人&#10;50廖维国（请假离校）"></textarea>
+    </div>
+
+    <button class="btn" id="checkBtn">开始核对并生成通报</button>
+
+    <div class="card" id="resultCard" style="display:none">
+      <div class="label">核对结果（点击按钮复制）</div>
+      <div class="result" id="resultBox"></div>
+      <button class="btn green" id="copyBtn" style="margin-top:10px">一键复制结果</button>
+    </div>
+
+    <div class="card" id="debugCard" style="display:none">
+      <div class="label">识别到的缺卡原始数据</div>
+      <div class="debug" id="debugBox"></div>
+    </div>
+  </div>
+
+  <!-- ================= Tab 2: 晚就寝报备成表 ================= -->
+  <div class="panel" id="panel-dorm">
+    <div class="card">
+      <div class="label">晚就寝报备截图（可多张）</div>
+      <input id="dormFileInput" type="file" accept="image/*" multiple hidden />
+      <div class="img-list" id="dormImgList"></div>
+      <button class="btn orange" id="dormRecognizeBtn">识别截图并匹配花名册</button>
+      <div class="hint">
+        识别后会自动与“花名册”核对：编号自动校正标<span class="badge-yellow">浅黄</span>；
+        花名册查无此人标<span class="badge-red">浅红</span>；正常匹配标<span class="badge-ok">浅绿</span>。
+      </div>
+    </div>
+
+    <div class="card" id="dormEditCard" style="display:none">
+      <div class="label">识别明细（可直接修改）</div>
+      <div style="overflow-x:auto">
+        <table class="edit-table" id="dormEditTable">
+          <thead>
+            <tr>
+              <th style="width:80px">中队</th>
+              <th style="width:70px">编号</th>
+              <th style="width:100px">姓名</th>
+              <th>事由/备注</th>
+              <th style="width:90px">核对状态</th>
+              <th style="width:50px">删</th>
+            </tr>
+          </thead>
+          <tbody id="dormTbody"></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn gray" id="addRowBtn" style="margin:0">+ 添加一行</button>
+        <button class="btn orange" id="buildTableBtn" style="margin:0">生成标准表</button>
+      </div>
+    </div>
+
+    <div class="card" id="dormPreviewCard" style="display:none">
+      <div class="label">标准表格预览（宋体12号、居中、细边框、汇总在上明细紧接）</div>
+      <div class="preview-wrap" id="dormPreview"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn green" id="exportExcelBtn" style="margin:0">导出 Excel/WPS (.xls)</button>
+        <button class="btn" id="exportWordBtn" style="margin:0">导出 Word (.doc)</button>
+      </div>
+      <button class="btn gray" id="copyTableBtn" style="margin-top:8px">复制表格（可直接粘贴到 Word/Excel）</button>
+    </div>
+  </div>
+
+  <!-- ================= Tab 3: 花名册 ================= -->
+  <div class="panel" id="panel-roster">
+    <div class="card">
+      <div class="label">花名册导入（每行一条：中队 编号 姓名，或直接粘 232113胡欣宇）</div>
+      <textarea id="rosterInput" style="min-height:220px" placeholder="示例：&#10;2321 13 胡欣宇&#10;2321 40 熊胤成&#10;2624 04 程煦茗&#10;或者：&#10;232113胡欣宇&#10;262404程煦茗"></textarea>
+      <div class="row" style="margin-top:8px">
+        <input id="rosterFile" type="file" accept=".txt,.csv" hidden />
+        <button class="btn gray" onclick="document.getElementById('rosterFile').click()" style="margin:0">导入 txt/csv</button>
+        <button class="btn" id="saveRosterBtn" style="margin:0">保存花名册</button>
+      </div>
+      <div class="hint" id="rosterStatus" style="margin-top:8px">当前花名册：0 人</div>
+    </div>
+
+    <div class="card">
+      <div class="label">花名册查询</div>
+      <div class="row">
+        <input id="rosterSearch" placeholder="输入姓名或编号查询" />
+      </div>
+      <div class="debug" id="rosterSearchRes" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- 共用 API 设置 -->
+  <div class="card">
+    <details>
+      <summary>识图接口设置（首次填一次，保存在本浏览器，两个功能共用）</summary>
+      <div style="margin-top:10px">
+        <div class="label">API 地址</div>
+        <input id="apiUrl" placeholder="https://.../v1/chat/completions" />
+      </div>
+      <div style="margin-top:8px">
+        <div class="label">API Key</div>
+        <input id="apiKey" type="password" placeholder="sk-..." />
+      </div>
+      <div style="margin-top:8px">
+        <div class="label">模型</div>
+        <input id="apiModel" placeholder="qwen-vl-max / gpt-4o-mini / glm-4v" />
+      </div>
+      <div class="hint">
+        兼容 OpenAI 格式且支持图片识别的接口均可。10人每天使用成本基本为0~几元/月。<br/>
+        若浏览器直接调用出现跨域(CORS)，需套一层简单的 Serverless 代理（Vercel/腾讯云函数均可）。
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ===== 通用工具 =====
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+function compressImage(file, maxW = 1080, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ===== 接口设置保存 =====
+['apiUrl','apiKey','apiModel'].forEach(k => {
+  const val = localStorage.getItem(k);
+  if (val) $(k).value = val;
+  $(k).addEventListener('change', () => localStorage.setItem(k, $(k).value.trim()));
+});
+
+// ===== Tab 切换 =====
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $(`panel-${tab.dataset.tab}`).classList.add('active');
+  });
+});
+
+// =========================================================
+// Tab 1：考勤缺卡核对
+// =========================================================
+let images = [];
+
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (images.length >= 9) break;
+    images.push(await compressImage(file));
+  }
+  e.target.value = '';
+  renderImages();
+});
+
+function renderImages() {
+  const list = $('imgList');
+  list.innerHTML = '';
+  images.forEach((src, i) => {
+    const box = document.createElement('div');
+    box.className = 'img-box';
+    box.innerHTML = `<img src="${src}" /><div class="del" data-i="${i}">×</div>`;
+    list.appendChild(box);
+  });
+  if (images.length < 9) {
+    const add = document.createElement('div');
+    add.className = 'add-btn';
+    add.textContent = '+';
+    add.onclick = () => $('fileInput').click();
+    list.appendChild(add);
+  }
+  list.querySelectorAll('.del').forEach(el => {
+    el.onclick = () => {
+      images.splice(Number(el.dataset.i), 1);
+      renderImages();
+    };
+  });
+}
+renderImages();
+
+function detectSquad(text) {
+  const m = (text || '').match(/(\d{4})中队/);
+  return m ? m[1] : '';
+}
+
+function parseReport(text) {
+  const names = new Set();
+  const ids = new Set();
+  if (!text) return { names, ids };
+
+  let cleaned = text
+    .replace(/应到[:：]?\s*\d+人?/g, '')
+    .replace(/实到[:：]?\s*\d+人?/g, '')
+    .replace(/未到[:：]?\s*\d+人?/g, '')
+    .replace(/[（(][^）)]*[）)]/g, '、')
+    .replace(/\d{4}中队/g, '、')
+    .replace(/[：:；;，,\n\r\t\s]+/g, '、');
+
+  cleaned.split('、').forEach(raw => {
+    const part = raw.trim();
+    if (!part) return;
+    const m = part.match(/^(\d{1,6})([\u4e00-\u9fa5·]{2,12})$/);
+    if (m) {
+      ids.add(m[1].replace(/^0+/, ''));
+      names.add(m[2]);
+    } else if (/^[\u4e00-\u9fa5·]{2,12}$/.test(part)) {
+      names.add(part);
+    }
+  });
+
+  return { names, ids };
+}
+
+function isReported(item, reported) {
+  const name = (item.name || '').trim();
+  const pure = String(item.displayNo || '').replace(/^0+/, '');
+  if (reported.names.has(name)) return true;
+  if (pure && reported.ids.has(pure)) return true;
+  if (pure.length >= 4) {
+    for (const rid of reported.ids) {
+      if (rid.length >= 4 && (pure.endsWith(rid) || rid.endsWith(pure))) return true;
+    }
+  }
+  return false;
+}
+
+function isExternal(item, targetSquad) {
+  const no = String(item.displayNo || '').replace(/\D/g, '');
+  const labelSquad = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
+  if (no.length >= 6) return no.slice(0, 4) !== targetSquad;
+  if (no.length === 4) return no.slice(0, 4) !== targetSquad;
+  if (labelSquad) return labelSquad !== targetSquad;
+  return false;
+}
+
+async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
+  const apiUrl = $('apiUrl').value.trim();
+  const apiKey = $('apiKey').value.trim();
+  const model = $('apiModel').value.trim();
+  if (!apiUrl || !apiKey || !model) {
+    throw new Error('请先在下方“识图接口设置”里填写 API 地址、Key 和模型');
+  }
+
+  const content = [
+    { type: 'text', text: userPrompt },
+    ...dataUrls.map(url => ({ type: 'image_url', image_url: { url } }))
+  ];
+
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content }
+      ]
+    })
+  });
+
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`接口返回 ${res.status}: ${txt.slice(0, 300)}`);
+  }
+
+  const data = await res.json();
+  let text = data.choices?.[0]?.message?.content || '';
+  text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+
+  const start = text.indexOf('[');
+  const end = text.lastIndexOf(']');
+  if (start !== -1 && end !== -1) text = text.slice(start, end + 1);
+
+  let items;
+  try {
+    items = JSON.parse(text);
+  } catch (e) {
+    throw new Error('模型返回不是合法 JSON：' + text.slice(0, 300));
+  }
+  if (!Array.isArray(items)) throw new Error('识别结果不是数组');
+  return items;
+}
+
+function buildFinalText(targetSquad, missingItems, reportText) {
+  const reported = parseReport(reportText);
+  const uniqueMap = new Map();
+  missingItems.forEach(item => {
+    const key = `${item.squadLabel || ''}|${item.displayNo || ''}|${item.name || ''}`;
+    if (!uniqueMap.has(key)) uniqueMap.set(key, item);
+  });
+
+  const unreported = Array.from(uniqueMap.values()).filter(item => {
+    if (!item || !item.name) return false;
+    return !isReported(item, reported);
+  });
+
+  const localList = [], externalList = [];
+  unreported.forEach(item => {
+    if (isExternal(item, targetSquad)) externalList.push(item);
+    else localList.push(item);
+  });
+
+  const num = item => parseInt(String(item.displayNo || '').replace(/\D/g, ''), 10) || 0;
+  localList.sort((a, b) => num(a) - num(b));
+  externalList.sort((a, b) => num(a) - num(b));
+
+  const localFmt = localList.map(item => {
+    const no = String(item.displayNo || '').replace(/\D/g, '');
+    return `${no.padStart(2, '0')}${item.name.trim()}`;
+  });
+
+  const externalFmt = externalList.map(item => {
+    const no = String(item.displayNo || '').replace(/\D/g, '');
+    const fullNo = no.length >= 6 ? no : no.padStart(6, '0');
+    return `${fullNo}${item.name.trim()}`;
+  });
+
+  const all = [...localFmt, ...externalFmt];
+  if (all.length === 0) return `缺卡：\n${targetSquad}：无情况`;
+  return `缺卡：\n${targetSquad}：${all.join('、')}`;
+}
+
+$('checkBtn').addEventListener('click', async () => {
+  const reportText = $('report').value;
+  let squad = $('squad').value.trim() || detectSquad(reportText);
+  if (!squad) return alert('请输入目标中队，例如 2321');
+  if (images.length === 0) return alert('请至少上传一张打卡截图');
+
+  $('checkBtn').disabled = true;
+  $('checkBtn').textContent = '识别中，请稍候...';
+  $('resultCard').style.display = 'none';
+  $('debugCard').style.display = 'none';
+
+  const systemPrompt = `
+你是考勤打卡明细识别助手。请识别图片中所有人员记录，严格输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
+每个元素格式：
+{
+  "displayNo": "页面显示在姓名前的编号或完整编号，如 13、232317、231131；没有则填 ''",
+  "name": "纯姓名，不要带编号和括号备注",
+  "squadLabel": "姓名下方灰色小字的中队名，如 2321中队、江西警察学院",
+  "status": "打卡结果，只可能是：缺卡、正常、未到打卡时间、迟到 等"
+}
+注意：
+1. 姓名前直接带完整数字（如 231131洪钱昀喆），displayNo 填 "231131"，name 填 "洪钱昀喆"。
+2. 姓名前是两位编号（如 13胡欣宇），displayNo 填 "13"，name 填 "胡欣宇"。
+3. 多张图片重复出现的人只保留一条。
+4. 只输出合法 JSON 数组。
+`;
+
+  try {
+    const items = await callVisionApi(images, systemPrompt, '请提取所有图片中全部人员考勤明细，输出 JSON 数组。');
+    const missingItems = items.filter(item => String(item.status || '').includes('缺卡'));
+    $('resultBox').textContent = buildFinalText(squad, missingItems, reportText);
+    $('resultCard').style.display = 'block';
+
+    $('debugBox').innerHTML = missingItems.map(i =>
+      `[${i.squadLabel || ''}] ${i.displayNo || ''} ${i.name || ''} - ${i.status || ''}`
+    ).join('<br>');
+    $('debugCard').style.display = 'block';
+  } catch (err) {
+    alert(err.message || '识别失败');
+  } finally {
+    $('checkBtn').disabled = false;
+    $('checkBtn').textContent = '开始核对并生成通报';
+  }
+});
+
+$('copyBtn').addEventListener('click', async () => {
+  const text = $('resultBox').textContent || '';
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    alert('已复制');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    alert('已复制');
+  }
+});
+
+// =========================================================
+// Tab 3：花名册
+// =========================================================
+let roster = [];
+
+function parseRoster(text) {
+  const list = [];
+  const lines = (text || '').split(/\r?\n/);
+  lines.forEach(line => {
+    const s = line.trim();
+    if (!s) return;
+
+    let m = s.match(/^(\d{4})[\s,，、\-]+0*(\d{1,2})[\s,，、\-]+([\u4e00-\u9fa5·]{2,12})/);
+    if (m) {
+      const squad = m[1], id = m[2].padStart(2, '0'), name = m[3];
+      list.push({ squad, id, name, fullId: squad + id });
+      return;
+    }
+    m = s.match(/^(\d{6})([\u4e00-\u9fa5·]{2,12})/);
+    if (m) {
+      const fullId = m[1], name = m[2];
+      list.push({ squad: fullId.slice(0, 4), id: fullId.slice(4, 6), name, fullId });
+      return;
+    }
+    m = s.match(/^0*(\d{1,2})([\u4e00-\u9fa5·]{2,12})$/);
+    if (m) {
+      const id = m[1].padStart(2, '0'), name = m[2];
+      list.push({ squad: '', id, name, fullId: id });
+    }
+  });
+  return list;
+}
+
+function loadRoster() {
+  try {
+    roster = JSON.parse(localStorage.getItem('sb_roster') || '[]');
+  } catch { roster = []; }
+  updateRosterStatus();
+  $('rosterInput').value = roster.map(r => `${r.squad ? r.squad + ' ' : ''}${r.id} ${r.name}`).join('\n');
+}
+
+function updateRosterStatus() {
+  const squads = new Set(roster.map(r => r.squad).filter(Boolean));
+  $('rosterStatus').textContent = `当前花名册：${roster.length} 人，覆盖 ${squads.size} 个中队`;
+}
+
+$('saveRosterBtn').addEventListener('click', () => {
+  roster = parseRoster($('rosterInput').value);
+  localStorage.setItem('sb_roster', JSON.stringify(roster));
+  updateRosterStatus();
+  alert(`已保存，共 ${roster.length} 人`);
+});
+
+$('rosterFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  $('rosterInput').value = text;
+  e.target.value = '';
+  alert('已读入文本，请点击“保存花名册”');
+});
+
+$('rosterSearch').addEventListener('input', () => {
+  const q = $('rosterSearch').value.trim();
+  if (!q) return ($('rosterSearchRes').innerHTML = '');
+  const hits = roster.filter(r =>
+    r.name.includes(q) || r.id.includes(q) || r.fullId.includes(q) || r.squad.includes(q)
+  ).slice(0, 30);
+  $('rosterSearchRes').innerHTML = hits.length
+    ? hits.map(r => `${r.fullId} ${r.name}（${r.squad}中队）`).join('<br>')
+    : '未找到';
+});
+
+loadRoster();
+
+// =========================================================
+// Tab 2：晚就寝报备成表
+// =========================================================
+let dormImages = [];
+let dormRows = [];
+
+$('dormFileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (dormImages.length >= 9) break;
+    dormImages.push(await compressImage(file));
+  }
+  e.target.value = '';
+  renderDormImages();
+});
+
+function renderDormImages() {
+  const list = $('dormImgList');
+  list.innerHTML = '';
+  dormImages.forEach((src, i) => {
+    const box = document.createElement('div');
+    box.className = 'img-box';
+    box.innerHTML = `<img src="${src}" /><div class="del" data-i="${i}">×</div>`;
+    list.appendChild(box);
+  });
+  if (dormImages.length < 9) {
+    const add = document.createElement('div');
+    add.className = 'add-btn';
+    add.textContent = '+';
+    add.onclick = () => $('dormFileInput').click();
+    list.appendChild(add);
+  }
+  list.querySelectorAll('.del').forEach(el => {
+    el.onclick = () => {
+      dormImages.splice(Number(el.dataset.i), 1);
+      renderDormImages();
+    };
+  });
+}
+renderDormImages();
+
+function findInRoster(squad, id, name) {
+  const n = (name || '').trim();
+  const pureId = String(id || '').replace(/^0+/, '');
+  let hit = roster.find(r => r.name === n && (!squad || r.squad === squad));
+  if (hit) return hit;
+  const nameHits = roster.filter(r => r.name === n);
+  if (nameHits.length === 1) return nameHits[0];
+  if (pureId) {
+    hit = roster.find(r => (!squad || r.squad === squad) && r.id.replace(/^0+/, '') === pureId && (!n || r.name === n));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function matchDormRow(item) {
+  const rawNo = String(item.displayNo || '').replace(/\D/g, '');
+  let squad = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
+  let id = rawNo;
+  if (rawNo.length >= 6) {
+    squad = rawNo.slice(0, 4);
+    id = rawNo.slice(4, 6);
+  } else if (rawNo.length === 4) {
+    squad = rawNo.slice(0, 4);
+    id = rawNo.slice(4) || '';
+  }
+  id = id ? id.padStart(2, '0').slice(-2) : '';
+  const name = (item.name || '').trim();
+  const reason = (item.reason || item.status || '').trim();
+
+  const hit = findInRoster(squad, id, name);
+  if (!hit) {
+    return { squad, id, name, reason, statusClass: 'warn-red', statusText: '查无此人' };
+  }
+  if (!id || (id !== hit.id && hit.squad)) {
+    return { squad: hit.squad, id: hit.id, name: hit.name, reason, statusClass: 'warn-yellow', statusText: '已校正' };
+  }
+  return { squad: hit.squad || squad, id: hit.id || id, name: hit.name, reason, statusClass: '', statusText: '正常' };
+}
+
+$('dormRecognizeBtn').addEventListener('click', async () => {
+  if (dormImages.length === 0) return alert('请先上传晚就寝报备截图');
+
+  $('dormRecognizeBtn').disabled = true;
+  $('dormRecognizeBtn').textContent = '识别中，请稍候...';
+
+  const systemPrompt = `
+你是晚就寝报备截图识别助手。请识别图片中所有报备人员，严格输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
+每个元素格式：
+{
+  "displayNo": "姓名前的编号或完整编号，如 13、232113、2435；没有则填 ''",
+  "name": "纯姓名，不要带编号",
+  "squadLabel": "姓名下方或前后的中队信息，如 2624中队",
+  "reason": "报备事由/备注，如 请假离校、红歌训练、值周晚班、督察队、仪仗队训练、校卫队等；如果没有则填 ''"
+}
+注意：
+1. 去重，多张图重复出现的人只保留一条。
+2. 只输出合法 JSON 数组。
+`;
+
+  try {
+    const items = await callVisionApi(dormImages, systemPrompt, '请提取所有图片中的晚就寝报备人员明细，输出 JSON 数组。');
+    dormRows = items
+      .filter(i => i && i.name)
+      .map(matchDormRow);
+
+    dormRows.sort((a, b) => {
+      const sa = (a.squad || '9999') + a.id;
+      const sb = (b.squad || '9999') + b.id;
+      return sa.localeCompare(sb);
+    });
+
+    renderDormEditTable();
+    $('dormEditCard').style.display = 'block';
+    $('dormPreviewCard').style.display = 'none';
+  } catch (err) {
+    alert(err.message || '识别失败');
+  } finally {
+    $('dormRecognizeBtn').disabled = false;
+    $('dormRecognizeBtn').textContent = '识别截图并匹配花名册';
+  }
+});
+
+function renderDormEditTable() {
+  const tbody = $('dormTbody');
+  tbody.innerHTML = '';
+  dormRows.forEach((row, idx) => {
+    const tr = document.createElement('tr');
+    if (row.statusClass) tr.className = row.statusClass;
+    tr.innerHTML = `
+      <td><input value="${escapeHtml(row.squad)}" data-idx="${idx}" data-f="squad" /></td>
+      <td><input value="${escapeHtml(row.id)}" data-idx="${idx}" data-f="id" /></td>
+      <td><input value="${escapeHtml(row.name)}" data-idx="${idx}" data-f="name" /></td>
+      <td><input value="${escapeHtml(row.reason)}" data-idx="${idx}" data-f="reason" /></td>
+      <td>${escapeHtml(row.statusText || '')}</td>
+      <td><span class="del" style="position:static;display:inline-block" data-del="${idx}">×</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  tbody.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const idx = Number(inp.dataset.idx), f = inp.dataset.f;
+      dormRows[idx][f] = inp.value.trim();
+    });
+  });
+
+  tbody.querySelectorAll('[data-del]').forEach(el => {
+    el.addEventListener('click', () => {
+      dormRows.splice(Number(el.dataset.del), 1);
+      renderDormEditTable();
+    });
+  });
+}
+
+$('addRowBtn').addEventListener('click', () => {
+  dormRows.push({ squad: '', id: '', name: '', reason: '', statusClass: 'warn-red', statusText: '手动添加' });
+  renderDormEditTable();
+});
+
+function buildStandardTableHtml(rows) {
+  const groupMap = new Map();
+  rows.forEach(r => {
+    const sq = r.squad || '未填中队';
+    const reason = r.reason || '未填事由';
+    const key = `${sq}||${reason}`;
+    if (!groupMap.has(key)) groupMap.set(key, { squad: sq, reason, names: [] });
+    groupMap.get(key).names.push(`${r.id}${r.name}`);
+  });
+
+  const groups = Array.from(groupMap.values()).sort((a, b) =>
+    (a.squad + a.reason).localeCompare(b.squad + b.reason)
+  );
+
+  let html = `
+    <table style="font-family:'宋体',SimSun,serif;font-size:12pt;border-collapse:collapse;width:100%;max-width:700px;">
+      <tr><td colspan="4" style="border:1px solid #000;text-align:center;font-weight:bold;font-size:14pt;padding:6px;">晚就寝报备汇总表</td></tr>
+      <tr>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:22%;">中队</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:28%;">事由</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:35%;">人员</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:15%;">人数</td>
+      </tr>
+  `;
+  groups.forEach(g => {
+    html += `
+      <tr>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(g.squad)}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(g.reason)}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(g.names.join('、'))}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${g.names.length}</td>
+      </tr>
+    `;
+  });
+  html += `<tr><td colspan="3" style="border:1px solid #000;text-align:center;padding:4px;font-weight:bold;">合计</td>
+           <td style="border:1px solid #000;text-align:center;padding:4px;font-weight:bold;">${rows.length}</td></tr></table>`;
+
+  html += `<div style="height:12px;"></div>`;
+
+  html += `
+    <table style="font-family:'宋体',SimSun,serif;font-size:12pt;border-collapse:collapse;width:100%;max-width:700px;">
+      <tr><td colspan="4" style="border:1px solid #000;text-align:center;font-weight:bold;font-size:14pt;padding:6px;">晚就寝报备明细表</td></tr>
+      <tr>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:18%;">中队</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:15%;">编号</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:22%;">姓名</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;width:45%;">事由/备注</td>
+      </tr>
+  `;
+  rows.forEach(r => {
+    html += `
+      <tr>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(r.squad)}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(r.id)}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(r.name)}</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">${escapeHtml(r.reason)}</td>
+      </tr>
+    `;
+  });
+  html += `</table>`;
+  return html;
+}
+
+let currentTableHtml = '';
+
+$('buildTableBtn').addEventListener('click', () => {
+  if (dormRows.length === 0) return alert('没有可生成的数据');
+  currentTableHtml = buildStandardTableHtml(dormRows);
+  $('dormPreview').innerHTML = currentTableHtml;
+  $('dormPreviewCard').style.display = 'block';
+});
+
+function downloadFile(filename, content, mime) {
+  const blob = new Blob(['\ufeff', content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+$('exportExcelBtn').addEventListener('click', () => {
+  if (!currentTableHtml) return alert('请先生成标准表');
+  const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>${currentTableHtml}</body></html>`;
+  downloadFile('晚就寝报备表.xls', html, 'application/vnd.ms-excel');
+});
+
+$('exportWordBtn').addEventListener('click', () => {
+  if (!currentTableHtml) return alert('请先生成标准表');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:"宋体",SimSun;font-size:12pt;} table{border-collapse:collapse;} td{border:1px solid #000;text-align:center;}</style></head><body>${currentTableHtml}</body></html>`;
+  downloadFile('晚就寝报备表.doc', html, 'application/msword');
+});
+
+$('copyTableBtn').addEventListener('click', async () => {
+  if (!currentTableHtml) return alert('请先生成标准表');
+  try {
+    const blobHtml = new Blob([currentTableHtml], { type: 'text/html' });
+    const blobText = new Blob([$('dormPreview').innerText], { type: 'text/plain' });
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': blobHtml, 'text/plain': blobText })
+    ]);
+    alert('表格已复制，可直接粘贴到 Word/Excel');
+  } catch {
+    alert('当前浏览器不支持富文本复制，请用导出按钮');
+  }
+});
+</script>
+</body>
+</html>
