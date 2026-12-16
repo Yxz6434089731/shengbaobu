@@ -101,10 +101,19 @@
     </div>
 
     <div class="card">
+      <div class="label">截图类型</div>
+      <select id="shotMode">
+        <option value="auto">自动识别（推荐：手机列表 / Excel每日统计都行）</option>
+        <option value="app">模式1：手机打卡明细列表（显示“缺卡”）</option>
+        <option value="excel">模式2：Excel每日统计表（标红缺卡单元格）</option>
+      </select>
+    </div>
+
+    <div class="card">
       <div class="label">打卡明细截图（可多张）</div>
       <input id="fileInput" type="file" accept="image/*" multiple hidden />
       <div class="img-list" id="imgList"></div>
-      <div class="hint">支持一次选多张，重复出现的人会自动去重。</div>
+      <div class="hint">支持手机列表截图和Excel每日统计截图，重复出现的人会自动去重。</div>
     </div>
 
     <div class="card">
@@ -134,8 +143,8 @@
       <div class="img-list" id="dormImgList"></div>
       <button class="btn orange" id="dormRecognizeBtn">识别截图并匹配花名册</button>
       <div class="hint">
-        识别后会自动与“花名册”核对：编号自动校正标<span class="badge-yellow">浅黄</span>；
-        花名册查无此人标<span class="badge-red">浅红</span>；正常匹配标<span class="badge-ok">浅绿</span>。
+        识别后自动匹配内置花名册：编号校正标<span class="badge-yellow">浅黄</span>；
+        查无此人标<span class="badge-red">浅红</span>；正常匹配标<span class="badge-ok">浅绿</span>。
       </div>
     </div>
 
@@ -176,14 +185,13 @@
   <!-- ================= Tab 3: 花名册 ================= -->
   <div class="panel" id="panel-roster">
     <div class="card">
-      <div class="label">花名册导入（每行一条：中队 编号 姓名，或直接粘 232113胡欣宇）</div>
-      <textarea id="rosterInput" style="min-height:220px" placeholder="示例：&#10;2321 13 胡欣宇&#10;2321 40 熊胤成&#10;2624 04 程煦茗&#10;或者：&#10;232113胡欣宇&#10;262404程煦茗"></textarea>
+      <div class="label">花名册（已内置全部名单，无需手动导入）</div>
+      <div class="hint" id="rosterStatus" style="margin-top:0;margin-bottom:8px">正在加载内置花名册...</div>
+      <textarea id="rosterInput" style="min-height:220px"></textarea>
       <div class="row" style="margin-top:8px">
-        <input id="rosterFile" type="file" accept=".txt,.csv" hidden />
-        <button class="btn gray" onclick="document.getElementById('rosterFile').click()" style="margin:0">导入 txt/csv</button>
-        <button class="btn" id="saveRosterBtn" style="margin:0">保存花名册</button>
+        <button class="btn" id="saveRosterBtn" style="margin:0">保存修改</button>
+        <button class="btn gray" id="resetRosterBtn" style="margin:0">恢复内置花名册</button>
       </div>
-      <div class="hint" id="rosterStatus" style="margin-top:8px">当前花名册：0 人</div>
     </div>
 
     <div class="card">
@@ -212,8 +220,7 @@
         <input id="apiModel" placeholder="qwen-vl-max / gpt-4o-mini / glm-4v" />
       </div>
       <div class="hint">
-        兼容 OpenAI 格式且支持图片识别的接口均可。10人每天使用成本基本为0~几元/月。<br/>
-        若浏览器直接调用出现跨域(CORS)，需套一层简单的 Serverless 代理（Vercel/腾讯云函数均可）。
+        兼容 OpenAI 格式且支持图片识别的接口均可。
       </div>
     </details>
   </div>
@@ -222,6 +229,837 @@
 <script>
 const $ = id => document.getElementById(id);
 
+// ================= 内置完整花名册 =================
+const DEFAULT_ROSTER_TEXT = `
+232155程家康
+232154彭浩然
+232153程俊翔
+232152黄鑫
+232151汤威熙
+232150廖维国
+232149郑恒毅
+232148刘杰
+232147薛友滨
+232146孙辰鹏
+232145高一鸣
+232144万函坤
+232143黄旭
+232142汪米杰
+232141朱念祥
+232140熊胤成
+232139刘大伟
+232138袁子强
+232137叶冠男
+232136孙樾轩
+232135罗屹辰
+232134王祖涵
+232133袁振豪
+232132张景欢
+232131肖相晓
+232130熊成铭
+232129周子健
+232128徐一恺
+232127蒋晨曦
+232126方祖奎
+232125郑赫
+232124周昕
+232123邬凌峰
+232122余杰
+232121谭宇康
+232120张明
+232119高起辉
+232118谭智霖
+232117吴昊喆
+232116叶亚洲
+232115李昱恒
+232114贺一凡
+232113胡欣宇
+232112刘宏昊
+232111何博文
+232110李师廷
+232109冯超俊
+232108朱萌
+232107邱方俊
+232106谷廷芝
+232105朱家迅
+232104胡佳璇
+232103习雯珺
+232102杨茜雯
+232101欧阳佳丽
+232255汪震东
+232254余奎宏
+232253余惊鹏
+232252刘博格
+232251冯宇
+232250王煜
+232249付晨昕
+232248刘旸
+232247程子昕
+232246龙晨熠
+232245乐炳灿
+232244凌梓熠
+232243黄星桓
+232242袁克
+232241徐立峰
+232240宋梓涵
+232239范明昊
+232238刘浩晨
+232237范毓洛
+232236陈星
+232235袁子杰
+232234胡一辰
+232233李毅辉
+232232刘存涛
+232232金磊
+232231李鸿明
+232230朱桦涛
+232229吴孟垚
+232228彭子健
+232227姚宇强
+232226范宇鸿
+232225江期极
+232224徐子宸
+232223尹坤
+232222刘晨阳
+232221郑正安
+232220汪文涛
+232219钟阳
+232218肖甘瑞
+232217胡炜坤
+232216王康燚
+232215吴睿
+232214朱世哲
+232213曾泰
+232212吴超裕
+232211赵铎淞
+232210胡哲坤
+232209傅闻霆
+232208王海彤
+232207吴泽林
+232206胡新雨
+232205张康
+232204高鑫童
+232203万林东
+232202刘文慧
+232201晏姝慧
+232350纪卓铖
+232349叶琪轩
+232348柳德
+232347邓宇翔
+232346涂仁杰
+232345范俊松
+232344夏焯辉
+232343周俊池
+232342陈汝峰
+232341王心则
+232340蒋思远
+232339毛浦旭
+232338王梓涵
+232337邓云涛
+232337龙海涛
+232336万擎宇
+232335付堃
+232334陈博文
+232333杨添福
+232331闵子鹄
+232330涂友诚
+232329陈身桦
+232328张烁然
+232327黄作权
+232326李逸铭
+232325聂飞扬
+232324赖熠
+232323李云川
+232322黄俊韬
+232321徐浩聪
+232320曾涵漾
+232319戴佳恒
+232318姜靠
+232316双宇
+232315杨文豪
+232314周昊
+232313林荣耀
+232312刘荣锋
+232311刘竞成
+232310邹超
+232309徐文彬
+232308徐梓浩
+232307夏修淼
+232306段至志
+232305谭詠
+232304韩海馨
+232303杨干昆
+232302於乐舒
+232301刘庆熙
+232440刘琪
+232439张良
+232438蓝弘毅
+232437邓子姜
+232436陈彦良
+232435苏国豪
+232434邓华
+232433祝子文
+232432聂子焰
+232431毛振麟
+232430凌杰
+232429严新飞
+232428熊豪
+232427危诚斌
+232426周国康
+232425彭宣瑜
+232424廖庆云
+232423詹乐聪
+232422汪展纬
+232421龚智
+232420曾宇瀚
+232419洪擎宇
+232418詹黄杰
+232417刘子英
+232416刘道峰
+232415吴志铭
+232414徐杰
+232413黄煜谦
+232412邹远超
+232411黄家羿
+232410彭宏垚
+232409王嘉跃
+232408张文滔
+232407尹泽钧
+232406曾屹立
+232405喻书颜
+232404贺艺涵
+232403吴辰语
+232402龚子倪
+232401洪睿涵
+242160肖赫骏
+242159张恒玮
+242158曹乐天
+242157董鸿京
+242156曹章益
+242155李思齐
+242154舒镇
+242153黄旭
+242152李奇良
+242151邓鸿斌
+242150钟翰青
+242149王诗凡
+242148黄怀勇
+242147傅唱
+242146黄奕哲
+242145甘佳奇
+242144王涛
+242143夏子奇
+242142朱垒
+242141聂星力
+242140陈宇晗
+242139郑懿哲
+242138刘霖轩
+242137吴克峰
+242136夏明皓
+242135刘棚曦
+242134蔡智
+242133彭沐阳
+242132叶志康
+242131尹翔昊
+242130易梓杨
+242129周启奥
+242128符雅新
+242127王裕鑫
+242126万昊
+242125吴国梁
+242124徐瑜杰
+242123周成
+242122杨松学
+242121姚子豪
+242120叶泽丞
+242119李路加
+242118秦正昊
+242117郭可
+242116缪霖朗
+242115黄志道
+242114饶俊宇
+242113吴忌
+242112杨亿
+242111陈瑾瑜
+242110余靖文
+242109丁林辉
+242108周建宇
+242107谢雨铜
+242106符娇艳
+242105万方圆
+242104黄欣怡
+242103吴悠
+242102卢涵敏
+242101李静怡
+242260肖天宇
+242259温瑞煜
+242258刘骐瑄
+242257程振扬
+242256熊凯林
+242255符荣麟
+242254邱昌睿
+242253王淇民
+242252彭彬
+242251张宇轩
+242250陈新祥
+242249夏宇晟
+242248邓志金
+242247陈萧涵
+242246文帅
+242245王帅
+242244高宇天
+242243李易欣
+242242郭精宇
+242241艾昊翀
+242240邹俊楠
+242239何杰
+242238涂憬骁
+242237王弘艺
+242236余文彬
+242235龚智爽
+242234蒋云开
+242233许伟明
+242232涂宣
+242231方湛湛
+242230蒙浩南
+242229范志云
+242228吴涛
+242227万建甫
+242226曾铭亮
+242225李响
+242224刘兴
+242223冯俊
+242222刘畅
+242221章昊
+242220黄志阳
+242219王宇辉
+242218刘荣森
+242217袁天宇
+242216龙凌
+242215黄钧桐
+242214张天泽
+242213万康博
+242212李权民
+242211廖晨
+242210陈彦彤
+242209周邦祺
+242208吴海聪
+242207林燿
+242206陈建
+242205朱婧文
+242204罗玉姣
+242203柯浈
+242202潘宝怡
+242201童琦鑫
+242350严少睿
+242349刘欣炜
+242348汤正华
+242347何文欣
+242346江正康
+242345郭清
+242344章赫
+242343甘铎昊
+242342邹一康
+242340龚珺哲
+242339华政尧
+242338罗梓彬
+242337邹翊涵
+242336龚嘉铭
+242335黄子骞
+242334王新雄
+242333黄靖杰
+242332潘晟睿
+242331贺昭彬
+242330叶景全
+242329陈奕轩
+242328袁奕瑞
+242327王子儒
+242326宋英杰
+242325曾广涛
+242324廖俊楠
+242323万泽宇
+242322刘嘉勋
+242321查文博
+242320谢雷
+242319周渤林
+242318李沁钟
+242317陈宇捷
+242316汪辅达
+242315喻子烨
+242314周渊昊
+242313潘庆
+242312余伟霖
+242311杨富彬
+242310谢一鸣
+242309曾宇
+242308彭德斌
+242307吴俊贤
+242306彭韵涵
+242305罗雯妍
+242304李雨璠
+242303段馨蕾
+242302许诺蓓尔
+242301范琪轩
+242430朱虹宇
+242429黄子乐
+242428黄佳清
+242427邓轲威
+242426陈振宇
+242425徐逸轩
+242424申翰
+242423周彦
+242422黄三江
+242421李程
+242420贺明泽
+242419郭彬煊
+242418张超
+242417田梓琪
+242416张钧凯
+242415方超
+242414王宇轩
+242413廖宇航
+242412谢俊宇
+242411吴东哲
+242410朱凯乐
+242409吴子恒
+242408李凯
+242407欧阳数贵
+242406江文凯
+242405胡安宇
+242404李政浩
+242403刘嘉豪
+242402熊思潮
+242401王子聪
+252161陈俊豪
+252160杨宇乾
+252159罗一鸣
+252158冷宇皓
+252157余梓超
+252156邹志勇
+252155刘家鑫
+252154吴永辉
+252153郑明艳
+252152刘慧波
+252151洪曜晖
+252150黄子轩
+252149谭文凯
+252148杨政
+252147马骅
+252146王衍
+252145高雨寒
+252144钟远涛
+252143张梓康
+252142刘斌
+252141黄振宇
+252140程祖惠
+252139李昊轩
+252138肖彦成
+252137邱洪宇
+252136汪科成
+252135魏康
+252134李佳诚
+252133陈昶宇
+252132徐敬鑫
+252131吴予宸
+252130李泓成
+252129杨振威
+252128詹宇轩
+252127曹鑫
+252126王肇鸿
+252125易一恒
+252124陈冠霖
+252123廖晖
+252122张宸睿
+252121胡文锦
+252120温昱程
+252119许峻东
+252118吴伟峰
+252117罗欣成
+252116张乔释
+252115谢岭樊
+252114李玉婷
+252113汪维勋
+252112郭博文
+252111俞晓锋
+252110丁鑫豪
+252109范阳宇
+252108钟承霖
+252107吴蒋辉
+252106吴皓明
+252105张海元
+252104林钱坤
+252103邹孝天
+252102涂经纬
+252101陈泓颖
+252260万鑫
+252259黄文攀
+252258柯锦廷
+252257江恩琦
+252256杨思源
+252255潘奕旸
+252254洪国樑
+252253舒邑芃
+252252赖靖
+252251周一鸣
+252250陈骏楼
+252249朱燕东
+252248胡展翔
+252247黄宇飞
+252246郭佶蕾
+252245张文杰
+252244王俊景
+252243唐熙瑞
+252242游涛羽
+252241钟子辕
+252240吴俊磊
+252239徐博彦
+252238邹昊良
+252237钟淑文
+252236陈瑞幡
+252235陈飞扬
+252234周昱辉
+252233熊晋德
+252232饶亚辉
+252231方瑞颖
+252230汪剑
+252229谢哲海
+252228余世荣
+252227赵斐然
+252226林锦豪
+252225刘越泽
+252224刘镆锐
+252223林洋辉
+252222王志斌
+252221高群鹏
+252220张云川
+252219何子昂
+252218郭杰
+252217徐铭滔
+252216周楚杭
+252215颜士杰
+252214江为
+252213邓俊超
+252212罗义博
+252211蔡政林
+252210黄驰涵
+252209万艺泽
+252208邹明昌
+252207杨凯翔
+252206马政
+252205金俊峰
+252204汪庆凯
+252203邓宇成
+252202刘明志
+252201舒娅芸
+252355左言
+252354吴豪
+252353赖城安
+252352项家航
+252351李晨杰
+252350孔肖睿
+252349王超
+252348陈佳航
+252347梁欣锐
+252346熊博松
+252345黄祥
+252344王政琦
+252343胡可
+252342尹霖
+252341龚煜航
+252340刘雨轩
+252339陈子博
+252338陈力行
+252337杨浩卿
+252336张辰熹
+252335王中南
+252334邹励响
+252333潘天宇
+252332周承伟
+252331方赞
+252330段清扬
+252329刘苏思涵
+252328龚欣
+252327龚俊涛
+252326陈佳俊
+252325彭程远
+252324范志鹏
+252323陈岱宗
+252322易万万
+252321陆子轩
+252320肖淼
+252319吴奕铭
+252318邹轶贤
+252317胡梓轩
+252316周子烨
+252315王致宁
+252314邓天辰
+252313石鹏成
+252312洪煜东
+252311杨超
+252310胡昱恒
+252309陶嘉誉
+252308罗利婷
+252307廖嘉豪
+252306林全浩
+252305邱参政
+252304刘睿阳
+252303刘兆祥
+252302郑皓嘉
+252301何雅杰
+252430万启航
+252429郭豪
+252428鲍文旭
+252427周添福
+252426邹天瑞
+252425刘立尚
+252424蔡金辉
+252423钟俊航
+252422钟耀锋
+252421周孝晖
+252420胡原肇
+252419张润祖
+252418罗书鹏
+252417黄梓腾
+252416曹文浩
+252415张荣添
+252414林俊远
+252413廖安
+252412张道宇
+252411汪嘉炜
+252410吴政轩
+252409邱润东
+252408傅毅杰
+252407毕恺亚
+252406彭伯儒
+252405许文琪
+252404吴昊昊
+252403郑润东
+252402王宇
+252401朱浩强
+262154张劲松
+262153杨逸轩
+262152胡颖豪
+262151方辰
+262150卢艺升
+262149张国越
+262148曹政杰
+262147朱梓涵
+262146胡一明
+262145鄢子程
+262144张轩豪
+262143王一锦
+262142曾围
+262141胡锦阳
+262140钟世翔
+262139马建豪
+262138丁家林
+262137刘宏沁
+262136彭良宽
+262135白煌杰
+262134范匀涵
+262133黄杰睿
+262132魏子超
+262131曾金春
+262130胡含池
+262129熊周辉
+262128何富斌
+262127吴政宇
+262126王鑫廷
+262125徐礼斌
+262124何文涛
+262123胡格绮
+262122蔡恩俊
+262121黎坤
+262120胡锦民
+262119陈国涛
+262118吴雯睿
+262117文浩宇
+262116赖哲轩
+262115卢翰林
+262114邓喆
+262113郑文轩
+262112杨涛
+262111余贤俊
+262110胡子墨
+262109涂圆钰
+262108曾羽宸
+262107娄狄奥格
+262106万文杰
+262105李煜祥
+262104王佳进
+262103熊宜宽
+262102付曾强
+262101王语彤
+262255康轩溢
+262254刘煜慷
+262253谢榆
+262252郭发传
+262250刘湛存
+262249陶泓睿
+262248黄子奥
+262247胡明阳
+262246王锦阳
+262245黄楷瑞
+262244王铮
+262243应逸
+262242涂远扬
+262241钟宇辰
+262240廖子琛
+262239付俊颉
+262238邹栋
+262237肖傲
+262236吴诗雨
+262235肖能博
+262234吴柏廷
+262233孙伍
+262232刘文麒
+262231钟诚
+262230杨德煜
+262229刘兴宇
+262228姜欣源
+262227刘智勇
+262225吴宇伦
+262224王鑫伟
+262223朱正旭
+262222苏玉航
+262221魏弘
+262220卢泓文
+262219罗峥
+262218梁哲嘉
+262217黄睿哲
+262216曾立为
+262215熊子赫
+262214黄柯
+262213王鑫
+262212徐振浩
+262211占睿妍
+262210余立梁
+262209黄子之
+262208金昱江
+262207黄中胜
+262206钟政轩
+262205吴雪晨
+262204张仕劼
+262203黄遵昊
+262202郭盛坤
+262201赖懿圆
+262350邱宇成
+262349陈曦
+262348张炜鑫
+262347罗昱
+262346上官福全
+262345彭文贤
+262344唐和
+262343刘羽菲
+262342莫奕涵
+262341陈顺烨
+262340王政宇
+262339古嘉鸿
+262338胡凯茗
+262337张思阳
+262336徐悦欣
+262335张国皓
+262334淦梓翔
+262333陈一涵
+262332吴宇恒
+262331杨奥坤
+262330易与奥
+262329黄欣玉
+262328程瑞金
+262327梅威
+262326陈姝鑫
+262325王锦程
+262324周应杰
+262323刘昌华
+262322潘明仪
+262321谢建铮
+262320闵尊奕
+262319刘逸凡
+262318刘俊浩
+262317余威仁
+262316周季初
+262315钟盼
+262314王鑫
+262313胡佳濠
+262312吕昊
+262311付智倍
+262310许智文
+262309尹志飞
+262308燕云舒
+262307曾添
+262306卢嘉毅
+262305潘世博
+262304张凯杰
+262303吉祥
+262302杨钧皓
+262301毛欣怡
+262460何籽林玉
+262459徐安泽
+262458廖路苹
+262457杜康荣
+262456许穆风
+262455巢中天
+262454胡浩亮
+262453孙溢涛
+262452姚皓源
+262451刘宇浩
+262450黄佐航
+262449郭嘉骏
+262448乐焕超
+262447王俊安
+262446潘仕东
+262445黄鸣
+262444广峰
+262443张桢齐
+262442陈骏东
+262441钟鑫
+262440邹宇成
+262439李旺
+262438黄胜强
+262437林亮
+262436杨晟煜
+262435易汉林
+262434朱光奕
+262433黄艺海
+262432吴迪
+262431谭奥飞
+262430邱梓龙
+262429周雨泽
+262428王宇杭
+262427叶旸
+262426邓瑞康
+262425李嘉麟
+262424刘翔
+262423范泽楷
+262422陈诗懿
+262421魏翔
+262420杜思成
+262419冯瀚林
+262418胡瀚哲
+262417聂申辉
+262416文培宇
+262415项庆茹
+262414刘林赫
+262413刘子豪
+262412黄桢晖
+262411方涵
+262410元羿
+262409蒋锦文
+262408王舒雅
+262407邓宇
+262406张珈宁
+262405刘晓彬
+262404程煦茗
+262403杨昱铭
+262402宋建
+262401尹思语
+233417黄梓翔
+233403欧阳祎
+231131洪钱昀喆
+222208欧阳彦达
+222139宋昊
+`.trim();
+
 // ===== 通用工具 =====
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({
@@ -229,7 +1067,7 @@ function escapeHtml(s) {
   }[c]));
 }
 
-function compressImage(file, maxW = 1080, quality = 0.82) {
+function compressImage(file, maxW = 1200, quality = 0.85) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -250,14 +1088,12 @@ function compressImage(file, maxW = 1080, quality = 0.82) {
   });
 }
 
-// ===== 接口设置保存 =====
 ['apiUrl','apiKey','apiModel'].forEach(k => {
   const val = localStorage.getItem(k);
   if (val) $(k).value = val;
   $(k).addEventListener('change', () => localStorage.setItem(k, $(k).value.trim()));
 });
 
-// ===== Tab 切换 =====
 document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -267,9 +1103,108 @@ document.querySelectorAll('.tab').forEach(tab => {
   });
 });
 
-// =========================================================
-// Tab 1：考勤缺卡核对
-// =========================================================
+// ===== 花名册解析与默认加载 =====
+let roster = [];
+
+function parseRoster(text) {
+  const list = [];
+  const lines = (text || '').split(/\r?\n/);
+  lines.forEach(line => {
+    const s = line.trim();
+    if (!s) return;
+    let m = s.match(/^(\d{4})[\s,，、\-]+0*(\d{1,2})[\s,，、\-]+([\u4e00-\u9fa5·]{2,12})/);
+    if (m) {
+      const squad = m[1], id = m[2].padStart(2, '0'), name = m[3];
+      list.push({ squad, id, name, fullId: squad + id });
+      return;
+    }
+    m = s.match(/^(\d{6})([\u4e00-\u9fa5·]{2,12})/);
+    if (m) {
+      const fullId = m[1], name = m[2];
+      list.push({ squad: fullId.slice(0, 4), id: fullId.slice(4, 6), name, fullId });
+      return;
+    }
+    m = s.match(/^0*(\d{1,2})([\u4e00-\u9fa5·]{2,12})$/);
+    if (m) {
+      const id = m[1].padStart(2, '0'), name = m[2];
+      list.push({ squad: '', id, name, fullId: id });
+    }
+  });
+  return list;
+}
+
+function loadRoster() {
+  const defaultList = parseRoster(DEFAULT_ROSTER_TEXT);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('sb_roster_v3') || 'null'); } catch {}
+
+  if (Array.isArray(saved) && saved.length >= defaultList.length) {
+    roster = saved;
+  } else {
+    roster = defaultList;
+    localStorage.setItem('sb_roster_v3', JSON.stringify(roster));
+  }
+
+  $('rosterInput').value = roster.map(r => `${r.fullId}${r.name}`).join('\n');
+  updateRosterStatus();
+}
+
+function updateRosterStatus() {
+  const squads = new Set(roster.map(r => r.squad).filter(Boolean));
+  $('rosterStatus').textContent = `当前已加载花名册：${roster.length} 人，覆盖 ${squads.size} 个中队（同学打开自动可用）`;
+}
+
+$('saveRosterBtn').addEventListener('click', () => {
+  roster = parseRoster($('rosterInput').value);
+  localStorage.setItem('sb_roster_v3', JSON.stringify(roster));
+  updateRosterStatus();
+  alert(`已保存，共 ${roster.length} 人`);
+});
+
+$('resetRosterBtn').addEventListener('click', () => {
+  roster = parseRoster(DEFAULT_ROSTER_TEXT);
+  localStorage.setItem('sb_roster_v3', JSON.stringify(roster));
+  $('rosterInput').value = DEFAULT_ROSTER_TEXT;
+  updateRosterStatus();
+  alert(`已恢复内置花名册，共 ${roster.length} 人`);
+});
+
+$('rosterSearch').addEventListener('input', () => {
+  const q = $('rosterSearch').value.trim();
+  if (!q) return ($('rosterSearchRes').innerHTML = '');
+  const hits = roster.filter(r =>
+    r.name.includes(q) || r.id.includes(q) || r.fullId.includes(q) || r.squad.includes(q)
+  ).slice(0, 30);
+  $('rosterSearchRes').innerHTML = hits.length
+    ? hits.map(r => `${r.fullId} ${r.name}（${r.squad}中队）`).join('<br>')
+    : '未找到';
+});
+
+function findRosterByInfo(name, squadLabel, displayNo) {
+  const n = (name || '').trim();
+  if (!n) return null;
+  const labelSq = ((squadLabel || '').match(/\d{4}/) || [''])[0];
+  let hits = roster.filter(r => r.name === n);
+  if (hits.length === 1) return hits[0];
+  if (hits.length > 1 && labelSq) {
+    const bySq = hits.find(r => r.squad === labelSq);
+    if (bySq) return bySq;
+  }
+  const no = String(displayNo || '').replace(/\D/g, '');
+  if (no.length >= 6) {
+    const byNo = roster.find(r => r.fullId === no);
+    if (byNo) return byNo;
+  }
+  if (no.length === 2 && labelSq) {
+    const byNo = roster.find(r => r.squad === labelSq && r.id === no.padStart(2, '0'));
+    if (byNo) return byNo;
+  }
+  return null;
+}
+
+loadRoster();
+
+// ================= Tab 1：考勤缺卡核对 =================
 let images = [];
 
 $('fileInput').addEventListener('change', async (e) => {
@@ -316,7 +1251,6 @@ function parseReport(text) {
   const names = new Set();
   const ids = new Set();
   if (!text) return { names, ids };
-
   let cleaned = text
     .replace(/应到[:：]?\s*\d+人?/g, '')
     .replace(/实到[:：]?\s*\d+人?/g, '')
@@ -336,29 +1270,51 @@ function parseReport(text) {
       names.add(part);
     }
   });
-
   return { names, ids };
 }
 
 function isReported(item, reported) {
   const name = (item.name || '').trim();
-  const pure = String(item.displayNo || '').replace(/^0+/, '');
+  const no = String(item.displayNo || '').replace(/\D/g, '');
+  const full = String(item.fullNo || '').replace(/\D/g, '');
+  const pure = no.replace(/^0+/, '');
   if (reported.names.has(name)) return true;
   if (pure && reported.ids.has(pure)) return true;
-  if (pure.length >= 4) {
+  if (full && reported.ids.has(full.replace(/^0+/, ''))) return true;
+  if (full.length >= 4) {
     for (const rid of reported.ids) {
-      if (rid.length >= 4 && (pure.endsWith(rid) || rid.endsWith(pure))) return true;
+      if (rid.length >= 4 && (full.endsWith(rid) || rid.endsWith(full))) return true;
     }
   }
   return false;
 }
 
+// 得到完整6位编号（尽量从 fullNo / displayNo / 花名册补齐）
+function getSixDigitNo(item, targetSquad) {
+  let f = String(item.fullNo || '').replace(/\D/g, '');
+  let no = String(item.displayNo || '').replace(/\D/g, '');
+  const labelSq = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
+
+  if (f.length >= 6) return f;
+  if (no.length >= 6) return no;
+
+  const hit = findRosterByInfo(item.name, item.squadLabel, no);
+  if (hit && hit.fullId && hit.fullId.length >= 6) return hit.fullId;
+
+  if (no.length >= 1 && no.length <= 2) {
+    const sq = labelSq || targetSquad;
+    return sq + no.padStart(2, '0');
+  }
+  return no;
+}
+
 function isExternal(item, targetSquad) {
+  const six = getSixDigitNo(item, targetSquad);
+  if (six.length >= 6) return six.slice(0, 4) !== targetSquad;
   const no = String(item.displayNo || '').replace(/\D/g, '');
-  const labelSquad = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
   if (no.length >= 6) return no.slice(0, 4) !== targetSquad;
-  if (no.length === 4) return no.slice(0, 4) !== targetSquad;
-  if (labelSquad) return labelSquad !== targetSquad;
+  const labelSq = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
+  if (labelSq) return labelSq !== targetSquad;
   return false;
 }
 
@@ -399,15 +1355,12 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
   const data = await res.json();
   let text = data.choices?.[0]?.message?.content || '';
   text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
-
   const start = text.indexOf('[');
   const end = text.lastIndexOf(']');
   if (start !== -1 && end !== -1) text = text.slice(start, end + 1);
 
   let items;
-  try {
-    items = JSON.parse(text);
-  } catch (e) {
+  try { items = JSON.parse(text); } catch (e) {
     throw new Error('模型返回不是合法 JSON：' + text.slice(0, 300));
   }
   if (!Array.isArray(items)) throw new Error('识别结果不是数组');
@@ -417,13 +1370,15 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
 function buildFinalText(targetSquad, missingItems, reportText) {
   const reported = parseReport(reportText);
   const uniqueMap = new Map();
+
   missingItems.forEach(item => {
-    const key = `${item.squadLabel || ''}|${item.displayNo || ''}|${item.name || ''}`;
+    if (!item || !item.name) return;
+    const six = getSixDigitNo(item, targetSquad);
+    const key = `${six || item.displayNo || ''}|${item.name.trim()}`;
     if (!uniqueMap.has(key)) uniqueMap.set(key, item);
   });
 
   const unreported = Array.from(uniqueMap.values()).filter(item => {
-    if (!item || !item.name) return false;
     return !isReported(item, reported);
   });
 
@@ -433,19 +1388,20 @@ function buildFinalText(targetSquad, missingItems, reportText) {
     else localList.push(item);
   });
 
-  const num = item => parseInt(String(item.displayNo || '').replace(/\D/g, ''), 10) || 0;
+  const num = item => parseInt(String(getSixDigitNo(item, targetSquad) || item.displayNo || '').replace(/\D/g, ''), 10) || 0;
   localList.sort((a, b) => num(a) - num(b));
   externalList.sort((a, b) => num(a) - num(b));
 
   const localFmt = localList.map(item => {
-    const no = String(item.displayNo || '').replace(/\D/g, '');
-    return `${no.padStart(2, '0')}${item.name.trim()}`;
+    const six = getSixDigitNo(item, targetSquad);
+    const no = six.length >= 6 ? six.slice(-2) : String(item.displayNo || '').replace(/\D/g, '').padStart(2, '0').slice(-2);
+    return `${no}${item.name.trim()}`;
   });
 
   const externalFmt = externalList.map(item => {
-    const no = String(item.displayNo || '').replace(/\D/g, '');
-    const fullNo = no.length >= 6 ? no : no.padStart(6, '0');
-    return `${fullNo}${item.name.trim()}`;
+    const six = getSixDigitNo(item, targetSquad);
+    const no = six.length >= 6 ? six : String(item.displayNo || '').replace(/\D/g, '');
+    return `${no}${item.name.trim()}`;
   });
 
   const all = [...localFmt, ...externalFmt];
@@ -455,6 +1411,7 @@ function buildFinalText(targetSquad, missingItems, reportText) {
 
 $('checkBtn').addEventListener('click', async () => {
   const reportText = $('report').value;
+  const mode = $('shotMode').value;
   let squad = $('squad').value.trim() || detectSquad(reportText);
   if (!squad) return alert('请输入目标中队，例如 2321');
   if (images.length === 0) return alert('请至少上传一张打卡截图');
@@ -464,30 +1421,44 @@ $('checkBtn').addEventListener('click', async () => {
   $('resultCard').style.display = 'none';
   $('debugCard').style.display = 'none';
 
+  const modeRule = mode === 'app'
+    ? '当前仅按【模式1：手机打卡明细列表】识别：每行有姓名、中队和状态，只提取状态为“缺卡”的人。'
+    : mode === 'excel'
+      ? '当前仅按【模式2：Excel每日统计表】识别：每行是一名学生，横向包含姓名、部门、工号及多个“打卡结果”列；只要该行任意“打卡结果”列有红色/粉色背景且文字为“缺卡”，就把该学生记为缺卡。'
+      : '请自动判断每张图是【模式1：手机打卡明细列表】还是【模式2：Excel每日统计表】，并按对应规则提取缺卡人员。';
+
   const systemPrompt = `
-你是考勤打卡明细识别助手。请识别图片中所有人员记录，严格输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
+你是考勤打卡明细识别助手，支持两种截图：
+【模式1：手机打卡明细列表】卡片列表，姓名前有两位编号或完整6位编号，下方灰色小字是中队，右侧状态可能是“缺卡 / 正常 / 未到打卡时间 / 迟到”。只提取状态为“缺卡”的人。
+【模式2：Excel每日统计表】表格列包括：姓名、部门、工号、职位、日期、班次、上班1打卡结果、下班1打卡结果、上班2打卡结果、下班2打卡结果、上班3打卡结果等。只看“打卡结果”列，凡是单元格为红色/粉色背景且写着“缺卡”的行，就是缺卡人员；同一行多个缺卡只算一次。正常、下班不打卡、未打卡、未到打卡时间都不算缺卡。
+${modeRule}
+
+只输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
 每个元素格式：
 {
-  "displayNo": "页面显示在姓名前的编号或完整编号，如 13、232317、231131；没有则填 ''",
-  "name": "纯姓名，不要带编号和括号备注",
-  "squadLabel": "姓名下方灰色小字的中队名，如 2321中队、江西警察学院",
-  "status": "打卡结果，只可能是：缺卡、正常、未到打卡时间、迟到 等"
+  "displayNo": "编号：若姓名前是两位编号如 03吉祥 就填 '03'；若姓名前是6位完整编号如 232311刘竟成 就填 '232311'；若没有则尽量用后面工号最后两位；实在没有填 ''",
+  "fullNo": "完整6位编号，如 262301、232311；没有把握或没有则填 ''",
+  "name": "纯姓名，不要带编号和括号",
+  "squadLabel": "中队信息，如 2623中队、2322中队",
+  "status": "缺卡"
 }
 注意：
-1. 姓名前直接带完整数字（如 231131洪钱昀喆），displayNo 填 "231131"，name 填 "洪钱昀喆"。
-2. 姓名前是两位编号（如 13胡欣宇），displayNo 填 "13"，name 填 "胡欣宇"。
-3. 多张图片重复出现的人只保留一条。
-4. 只输出合法 JSON 数组。
+1. 只保留缺卡记录。
+2. 多张图片重复出现的人只保留一条。
+3. 只输出合法 JSON 数组。
 `;
 
   try {
-    const items = await callVisionApi(images, systemPrompt, '请提取所有图片中全部人员考勤明细，输出 JSON 数组。');
-    const missingItems = items.filter(item => String(item.status || '').includes('缺卡'));
+    const items = await callVisionApi(images, systemPrompt, '请提取所有图片中的缺卡人员，输出 JSON 数组。');
+    const missingItems = items.filter(item => item && item.name && (
+      String(item.status || '').includes('缺卡')
+    ));
+
     $('resultBox').textContent = buildFinalText(squad, missingItems, reportText);
     $('resultCard').style.display = 'block';
 
     $('debugBox').innerHTML = missingItems.map(i =>
-      `[${i.squadLabel || ''}] ${i.displayNo || ''} ${i.name || ''} - ${i.status || ''}`
+      `[${i.squadLabel || ''}] ${i.fullNo ? i.fullNo + ' / ' : ''}${i.displayNo || ''} ${i.name || ''} - ${i.status || ''}`
     ).join('<br>');
     $('debugCard').style.display = 'block';
   } catch (err) {
@@ -515,84 +1486,7 @@ $('copyBtn').addEventListener('click', async () => {
   }
 });
 
-// =========================================================
-// Tab 3：花名册
-// =========================================================
-let roster = [];
-
-function parseRoster(text) {
-  const list = [];
-  const lines = (text || '').split(/\r?\n/);
-  lines.forEach(line => {
-    const s = line.trim();
-    if (!s) return;
-
-    let m = s.match(/^(\d{4})[\s,，、\-]+0*(\d{1,2})[\s,，、\-]+([\u4e00-\u9fa5·]{2,12})/);
-    if (m) {
-      const squad = m[1], id = m[2].padStart(2, '0'), name = m[3];
-      list.push({ squad, id, name, fullId: squad + id });
-      return;
-    }
-    m = s.match(/^(\d{6})([\u4e00-\u9fa5·]{2,12})/);
-    if (m) {
-      const fullId = m[1], name = m[2];
-      list.push({ squad: fullId.slice(0, 4), id: fullId.slice(4, 6), name, fullId });
-      return;
-    }
-    m = s.match(/^0*(\d{1,2})([\u4e00-\u9fa5·]{2,12})$/);
-    if (m) {
-      const id = m[1].padStart(2, '0'), name = m[2];
-      list.push({ squad: '', id, name, fullId: id });
-    }
-  });
-  return list;
-}
-
-function loadRoster() {
-  try {
-    roster = JSON.parse(localStorage.getItem('sb_roster') || '[]');
-  } catch { roster = []; }
-  updateRosterStatus();
-  $('rosterInput').value = roster.map(r => `${r.squad ? r.squad + ' ' : ''}${r.id} ${r.name}`).join('\n');
-}
-
-function updateRosterStatus() {
-  const squads = new Set(roster.map(r => r.squad).filter(Boolean));
-  $('rosterStatus').textContent = `当前花名册：${roster.length} 人，覆盖 ${squads.size} 个中队`;
-}
-
-$('saveRosterBtn').addEventListener('click', () => {
-  roster = parseRoster($('rosterInput').value);
-  localStorage.setItem('sb_roster', JSON.stringify(roster));
-  updateRosterStatus();
-  alert(`已保存，共 ${roster.length} 人`);
-});
-
-$('rosterFile').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const text = await file.text();
-  $('rosterInput').value = text;
-  e.target.value = '';
-  alert('已读入文本，请点击“保存花名册”');
-});
-
-$('rosterSearch').addEventListener('input', () => {
-  const q = $('rosterSearch').value.trim();
-  if (!q) return ($('rosterSearchRes').innerHTML = '');
-  const hits = roster.filter(r =>
-    r.name.includes(q) || r.id.includes(q) || r.fullId.includes(q) || r.squad.includes(q)
-  ).slice(0, 30);
-  $('rosterSearchRes').innerHTML = hits.length
-    ? hits.map(r => `${r.fullId} ${r.name}（${r.squad}中队）`).join('<br>')
-    : '未找到';
-});
-
-loadRoster();
-
-// =========================================================
-// Tab 2：晚就寝报备成表
-// =========================================================
+// ================= Tab 2：晚就寝报备成表 =================
 let dormImages = [];
 let dormRows = [];
 
@@ -661,9 +1555,7 @@ function matchDormRow(item) {
   const reason = (item.reason || item.status || '').trim();
 
   const hit = findInRoster(squad, id, name);
-  if (!hit) {
-    return { squad, id, name, reason, statusClass: 'warn-red', statusText: '查无此人' };
-  }
+  if (!hit) return { squad, id, name, reason, statusClass: 'warn-red', statusText: '查无此人' };
   if (!id || (id !== hit.id && hit.squad)) {
     return { squad: hit.squad, id: hit.id, name: hit.name, reason, statusClass: 'warn-yellow', statusText: '已校正' };
   }
@@ -672,7 +1564,6 @@ function matchDormRow(item) {
 
 $('dormRecognizeBtn').addEventListener('click', async () => {
   if (dormImages.length === 0) return alert('请先上传晚就寝报备截图');
-
   $('dormRecognizeBtn').disabled = true;
   $('dormRecognizeBtn').textContent = '识别中，请稍候...';
 
@@ -683,7 +1574,7 @@ $('dormRecognizeBtn').addEventListener('click', async () => {
   "displayNo": "姓名前的编号或完整编号，如 13、232113、2435；没有则填 ''",
   "name": "纯姓名，不要带编号",
   "squadLabel": "姓名下方或前后的中队信息，如 2624中队",
-  "reason": "报备事由/备注，如 请假离校、红歌训练、值周晚班、督察队、仪仗队训练、校卫队等；如果没有则填 ''"
+  "reason": "报备事由/备注，如 请假离校、红歌训练、值周晚班、督察队、仪仗队训练、校卫队等；没有则填 ''"
 }
 注意：
 1. 去重，多张图重复出现的人只保留一条。
@@ -692,16 +1583,8 @@ $('dormRecognizeBtn').addEventListener('click', async () => {
 
   try {
     const items = await callVisionApi(dormImages, systemPrompt, '请提取所有图片中的晚就寝报备人员明细，输出 JSON 数组。');
-    dormRows = items
-      .filter(i => i && i.name)
-      .map(matchDormRow);
-
-    dormRows.sort((a, b) => {
-      const sa = (a.squad || '9999') + a.id;
-      const sb = (b.squad || '9999') + b.id;
-      return sa.localeCompare(sb);
-    });
-
+    dormRows = items.filter(i => i && i.name).map(matchDormRow);
+    dormRows.sort((a, b) => ((a.squad || '9999') + a.id).localeCompare((b.squad || '9999') + b.id));
     renderDormEditTable();
     $('dormEditCard').style.display = 'block';
     $('dormPreviewCard').style.display = 'none';
@@ -729,14 +1612,11 @@ function renderDormEditTable() {
     `;
     tbody.appendChild(tr);
   });
-
   tbody.querySelectorAll('input').forEach(inp => {
     inp.addEventListener('change', () => {
-      const idx = Number(inp.dataset.idx), f = inp.dataset.f;
-      dormRows[idx][f] = inp.value.trim();
+      dormRows[Number(inp.dataset.idx)][inp.dataset.f] = inp.value.trim();
     });
   });
-
   tbody.querySelectorAll('[data-del]').forEach(el => {
     el.addEventListener('click', () => {
       dormRows.splice(Number(el.dataset.del), 1);
@@ -786,9 +1666,7 @@ function buildStandardTableHtml(rows) {
   });
   html += `<tr><td colspan="3" style="border:1px solid #000;text-align:center;padding:4px;font-weight:bold;">合计</td>
            <td style="border:1px solid #000;text-align:center;padding:4px;font-weight:bold;">${rows.length}</td></tr></table>`;
-
   html += `<div style="height:12px;"></div>`;
-
   html += `
     <table style="font-family:'宋体',SimSun,serif;font-size:12pt;border-collapse:collapse;width:100%;max-width:700px;">
       <tr><td colspan="4" style="border:1px solid #000;text-align:center;font-weight:bold;font-size:14pt;padding:6px;">晚就寝报备明细表</td></tr>
