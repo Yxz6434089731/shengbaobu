@@ -203,24 +203,25 @@
     </div>
   </div>
 
-  <!-- 共用 API 设置 -->
+  <!-- 共用 API 设置（已内置，平时不用改） -->
   <div class="card">
     <details>
-      <summary>识图接口设置（首次填一次，保存在本浏览器，两个功能共用）</summary>
+      <summary>识图接口设置（已内置智谱 glm-4v-flash，同学无需修改）</summary>
       <div style="margin-top:10px">
         <div class="label">API 地址</div>
-        <input id="apiUrl" placeholder="https://.../v1/chat/completions" />
+        <input id="apiUrl" />
       </div>
       <div style="margin-top:8px">
         <div class="label">API Key</div>
-        <input id="apiKey" type="password" placeholder="sk-..." />
+        <input id="apiKey" type="password" />
       </div>
       <div style="margin-top:8px">
         <div class="label">模型</div>
-        <input id="apiModel" placeholder="qwen-vl-max / gpt-4o-mini / glm-4v" />
+        <input id="apiModel" />
       </div>
+      <button class="btn gray" id="resetApiBtn" style="margin-top:8px">恢复默认接口设置</button>
       <div class="hint">
-        兼容 OpenAI 格式且支持图片识别的接口均可。
+        默认使用智谱免费模型 glm-4v-flash；如果平台检测 Key 泄露导致失效，可换成新 Key。
       </div>
     </details>
   </div>
@@ -228,6 +229,13 @@
 
 <script>
 const $ = id => document.getElementById(id);
+
+// ================= 默认接口配置（已写死，同学直接共用） =================
+const DEFAULT_API = {
+  apiUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+  apiKey: '5c7c2560d44a4e968a61871d0cb0c542.tA8UACGNnVsIDtcM',
+  apiModel: 'glm-4v-flash'
+};
 
 // ================= 内置完整花名册 =================
 const DEFAULT_ROSTER_TEXT = `
@@ -1088,10 +1096,23 @@ function compressImage(file, maxW = 1200, quality = 0.85) {
   });
 }
 
-['apiUrl','apiKey','apiModel'].forEach(k => {
-  const val = localStorage.getItem(k);
-  if (val) $(k).value = val;
-  $(k).addEventListener('change', () => localStorage.setItem(k, $(k).value.trim()));
+// 接口配置：默认直接用内置的，不用同学填
+function initApiConfig() {
+  ['apiUrl','apiKey','apiModel'].forEach(k => {
+    const saved = localStorage.getItem(k);
+    $(k).value = saved || DEFAULT_API[k];
+    if (!saved) localStorage.setItem(k, DEFAULT_API[k]);
+    $(k).addEventListener('change', () => localStorage.setItem(k, $(k).value.trim()));
+  });
+}
+initApiConfig();
+
+$('resetApiBtn').addEventListener('click', () => {
+  ['apiUrl','apiKey','apiModel'].forEach(k => {
+    localStorage.setItem(k, DEFAULT_API[k]);
+    $(k).value = DEFAULT_API[k];
+  });
+  alert('已恢复默认接口设置');
 });
 
 document.querySelectorAll('.tab').forEach(tab => {
@@ -1289,7 +1310,6 @@ function isReported(item, reported) {
   return false;
 }
 
-// 得到完整6位编号（尽量从 fullNo / displayNo / 花名册补齐）
 function getSixDigitNo(item, targetSquad) {
   let f = String(item.fullNo || '').replace(/\D/g, '');
   let no = String(item.displayNo || '').replace(/\D/g, '');
@@ -1318,6 +1338,7 @@ function isExternal(item, targetSquad) {
   return false;
 }
 
+// 逐张调用，适配 glm-4v-flash 单图识别，避免多图超限
 async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
   const apiUrl = $('apiUrl').value.trim();
   const apiKey = $('apiKey').value.trim();
@@ -1326,45 +1347,59 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
     throw new Error('请先在下方“识图接口设置”里填写 API 地址、Key 和模型');
   }
 
-  const content = [
-    { type: 'text', text: userPrompt },
-    ...dataUrls.map(url => ({ type: 'image_url', image_url: { url } }))
-  ];
+  const allItems = [];
 
-  const res = await fetch(apiUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content }
-      ]
-    })
-  });
+  for (let i = 0; i < dataUrls.length; i++) {
+    const url = dataUrls[i];
+    const content = [
+      { type: 'text', text: userPrompt },
+      { type: 'image_url', image_url: { url } }
+    ];
 
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`接口返回 ${res.status}: ${txt.slice(0, 300)}`);
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content }
+        ]
+      })
+    });
+
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(`接口返回 ${res.status}: ${txt.slice(0, 300)}`);
+    }
+
+    const data = await res.json();
+    if (data.error) {
+      throw new Error(data.error.message || JSON.stringify(data.error));
+    }
+
+    let text = data.choices?.[0]?.message?.content || '';
+    if (Array.isArray(text)) {
+      text = text.map(x => x.text || '').join('\n');
+    }
+    text = String(text).replace(/```json/gi, '').replace(/```/g, '').trim();
+
+    const start = text.indexOf('[');
+    const end = text.lastIndexOf(']');
+    if (start !== -1 && end !== -1) text = text.slice(start, end + 1);
+
+    let items;
+    try { items = JSON.parse(text); } catch (e) {
+      throw new Error('模型返回不是合法 JSON：' + text.slice(0, 300));
+    }
+    if (Array.isArray(items)) allItems.push(...items);
   }
 
-  const data = await res.json();
-  let text = data.choices?.[0]?.message?.content || '';
-  text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start !== -1 && end !== -1) text = text.slice(start, end + 1);
-
-  let items;
-  try { items = JSON.parse(text); } catch (e) {
-    throw new Error('模型返回不是合法 JSON：' + text.slice(0, 300));
-  }
-  if (!Array.isArray(items)) throw new Error('识别结果不是数组');
-  return items;
+  return allItems;
 }
 
 function buildFinalText(targetSquad, missingItems, reportText) {
@@ -1436,7 +1471,7 @@ ${modeRule}
 只输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
 每个元素格式：
 {
-  "displayNo": "编号：若姓名前是两位编号如 03吉祥 就填 '03'；若姓名前是6位完整编号如 232311刘竟成 就填 '232311'；若没有则尽量用后面工号最后两位；实在没有填 ''",
+  "displayNo": "编号：若姓名前是两位编号如 03吉祥 就填 '03'；若姓名前是6位完整编号如 232311刘竟成 就填 '232311'；Excel工号最后两位也可作为displayNo；没有填 ''",
   "fullNo": "完整6位编号，如 262301、232311；没有把握或没有则填 ''",
   "name": "纯姓名，不要带编号和括号",
   "squadLabel": "中队信息，如 2623中队、2322中队",
@@ -1450,9 +1485,7 @@ ${modeRule}
 
   try {
     const items = await callVisionApi(images, systemPrompt, '请提取所有图片中的缺卡人员，输出 JSON 数组。');
-    const missingItems = items.filter(item => item && item.name && (
-      String(item.status || '').includes('缺卡')
-    ));
+    const missingItems = items.filter(item => item && item.name && String(item.status || '').includes('缺卡'));
 
     $('resultBox').textContent = buildFinalText(squad, missingItems, reportText);
     $('resultCard').style.display = 'block';
