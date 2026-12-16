@@ -92,7 +92,7 @@
     <div class="tab" data-tab="roster">花名册</div>
   </div>
 
-  <!-- ================= Tab 1: 考勤缺卡核对 ================= -->
+  <!-- 考勤缺卡核对 -->
   <div class="panel active" id="panel-check">
     <div class="card">
       <div class="label">目标中队</div>
@@ -135,7 +135,7 @@
     </div>
   </div>
 
-  <!-- ================= Tab 2: 晚就寝报备成表 ================= -->
+  <!-- 晚就寝报备成表 -->
   <div class="panel" id="panel-dorm">
     <div class="card">
       <div class="label">晚就寝报备截图（可多张）</div>
@@ -151,7 +151,7 @@
     <div class="card" id="dormEditCard" style="display:none">
       <div class="label">识别明细（可直接修改）</div>
       <div style="overflow-x:auto">
-        <table class="edit-table" id="dormEditTable">
+        <table class="edit-table">
           <thead>
             <tr>
               <th style="width:80px">中队</th>
@@ -182,7 +182,7 @@
     </div>
   </div>
 
-  <!-- ================= Tab 3: 花名册 ================= -->
+  <!-- 花名册 -->
   <div class="panel" id="panel-roster">
     <div class="card">
       <div class="label">花名册（已内置全部名单，无需手动导入）</div>
@@ -203,12 +203,12 @@
     </div>
   </div>
 
-  <!-- 共用 API 设置（已内置，平时不用改） -->
+  <!-- 接口设置 -->
   <div class="card">
     <details>
-      <summary>识图接口设置（已内置智谱 glm-4v-flash，同学无需修改）</summary>
+      <summary>识图接口设置（已内置 Key 和 glm-4v-flash，只需改代理地址）</summary>
       <div style="margin-top:10px">
-        <div class="label">API 地址</div>
+        <div class="label">API 地址（Cloudflare Worker 代理地址）</div>
         <input id="apiUrl" />
       </div>
       <div style="margin-top:8px">
@@ -221,7 +221,7 @@
       </div>
       <button class="btn gray" id="resetApiBtn" style="margin-top:8px">恢复默认接口设置</button>
       <div class="hint">
-        默认使用智谱免费模型 glm-4v-flash；如果平台检测 Key 泄露导致失效，可换成新 Key。
+        必须把 API 地址换成你自己的 Cloudflare Worker 代理网址，否则浏览器会报跨域 Load failed。
       </div>
     </details>
   </div>
@@ -230,14 +230,14 @@
 <script>
 const $ = id => document.getElementById(id);
 
-// ================= 默认接口配置（已写死，同学直接共用） =================
+// ================= 默认配置：这里改 Worker 地址 =================
 const DEFAULT_API = {
-  apiUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+  apiUrl: 'https://你的worker地址.workers.dev',
   apiKey: '5c7c2560d44a4e968a61871d0cb0c542.tA8UACGNnVsIDtcM',
   apiModel: 'glm-4v-flash'
 };
 
-// ================= 内置完整花名册 =================
+// ================= 内置花名册 =================
 const DEFAULT_ROSTER_TEXT = `
 232155程家康
 232154彭浩然
@@ -1068,7 +1068,6 @@ const DEFAULT_ROSTER_TEXT = `
 222139宋昊
 `.trim();
 
-// ===== 通用工具 =====
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
@@ -1096,7 +1095,6 @@ function compressImage(file, maxW = 1200, quality = 0.85) {
   });
 }
 
-// 接口配置：默认直接用内置的，不用同学填
 function initApiConfig() {
   ['apiUrl','apiKey','apiModel'].forEach(k => {
     const saved = localStorage.getItem(k);
@@ -1124,55 +1122,42 @@ document.querySelectorAll('.tab').forEach(tab => {
   });
 });
 
-// ===== 花名册解析与默认加载 =====
 let roster = [];
 
 function parseRoster(text) {
   const list = [];
-  const lines = (text || '').split(/\r?\n/);
-  lines.forEach(line => {
+  (text || '').split(/\r?\n/).forEach(line => {
     const s = line.trim();
     if (!s) return;
     let m = s.match(/^(\d{4})[\s,，、\-]+0*(\d{1,2})[\s,，、\-]+([\u4e00-\u9fa5·]{2,12})/);
     if (m) {
-      const squad = m[1], id = m[2].padStart(2, '0'), name = m[3];
-      list.push({ squad, id, name, fullId: squad + id });
+      list.push({ squad: m[1], id: m[2].padStart(2,'0'), name: m[3], fullId: m[1]+m[2].padStart(2,'0') });
       return;
     }
     m = s.match(/^(\d{6})([\u4e00-\u9fa5·]{2,12})/);
     if (m) {
-      const fullId = m[1], name = m[2];
-      list.push({ squad: fullId.slice(0, 4), id: fullId.slice(4, 6), name, fullId });
+      list.push({ squad: m[1].slice(0,4), id: m[1].slice(4,6), name: m[2], fullId: m[1] });
       return;
     }
     m = s.match(/^0*(\d{1,2})([\u4e00-\u9fa5·]{2,12})$/);
-    if (m) {
-      const id = m[1].padStart(2, '0'), name = m[2];
-      list.push({ squad: '', id, name, fullId: id });
-    }
+    if (m) list.push({ squad: '', id: m[1].padStart(2,'0'), name: m[2], fullId: m[1] });
   });
   return list;
+}
+
+function updateRosterStatus() {
+  const squads = new Set(roster.map(r => r.squad).filter(Boolean));
+  $('rosterStatus').textContent = `当前已加载花名册：${roster.length} 人，覆盖 ${squads.size} 个中队`;
 }
 
 function loadRoster() {
   const defaultList = parseRoster(DEFAULT_ROSTER_TEXT);
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('sb_roster_v3') || 'null'); } catch {}
-
-  if (Array.isArray(saved) && saved.length >= defaultList.length) {
-    roster = saved;
-  } else {
-    roster = defaultList;
-    localStorage.setItem('sb_roster_v3', JSON.stringify(roster));
-  }
-
+  roster = (Array.isArray(saved) && saved.length >= defaultList.length) ? saved : defaultList;
+  localStorage.setItem('sb_roster_v3', JSON.stringify(roster));
   $('rosterInput').value = roster.map(r => `${r.fullId}${r.name}`).join('\n');
   updateRosterStatus();
-}
-
-function updateRosterStatus() {
-  const squads = new Set(roster.map(r => r.squad).filter(Boolean));
-  $('rosterStatus').textContent = `当前已加载花名册：${roster.length} 人，覆盖 ${squads.size} 个中队（同学打开自动可用）`;
 }
 
 $('saveRosterBtn').addEventListener('click', () => {
@@ -1217,7 +1202,7 @@ function findRosterByInfo(name, squadLabel, displayNo) {
     if (byNo) return byNo;
   }
   if (no.length === 2 && labelSq) {
-    const byNo = roster.find(r => r.squad === labelSq && r.id === no.padStart(2, '0'));
+    const byNo = roster.find(r => r.squad === labelSq && r.id === no.padStart(2,'0'));
     if (byNo) return byNo;
   }
   return null;
@@ -1225,10 +1210,9 @@ function findRosterByInfo(name, squadLabel, displayNo) {
 
 loadRoster();
 
-// ================= Tab 1：考勤缺卡核对 =================
 let images = [];
 
-$('fileInput').addEventListener('change', async (e) => {
+$('fileInput').addEventListener('change', async e => {
   const files = Array.from(e.target.files || []);
   for (const file of files) {
     if (images.length >= 9) break;
@@ -1311,20 +1295,14 @@ function isReported(item, reported) {
 }
 
 function getSixDigitNo(item, targetSquad) {
-  let f = String(item.fullNo || '').replace(/\D/g, '');
-  let no = String(item.displayNo || '').replace(/\D/g, '');
+  const f = String(item.fullNo || '').replace(/\D/g, '');
+  const no = String(item.displayNo || '').replace(/\D/g, '');
   const labelSq = ((item.squadLabel || '').match(/\d{4}/) || [''])[0];
-
   if (f.length >= 6) return f;
   if (no.length >= 6) return no;
-
   const hit = findRosterByInfo(item.name, item.squadLabel, no);
   if (hit && hit.fullId && hit.fullId.length >= 6) return hit.fullId;
-
-  if (no.length >= 1 && no.length <= 2) {
-    const sq = labelSq || targetSquad;
-    return sq + no.padStart(2, '0');
-  }
+  if (no.length >= 1 && no.length <= 2) return (labelSq || targetSquad) + no.padStart(2, '0');
   return no;
 }
 
@@ -1338,24 +1316,17 @@ function isExternal(item, targetSquad) {
   return false;
 }
 
-// 逐张调用，适配 glm-4v-flash 单图识别，避免多图超限
 async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
   const apiUrl = $('apiUrl').value.trim();
   const apiKey = $('apiKey').value.trim();
   const model = $('apiModel').value.trim();
-  if (!apiUrl || !apiKey || !model) {
-    throw new Error('请先在下方“识图接口设置”里填写 API 地址、Key 和模型');
+  if (!apiUrl || apiUrl.includes('你的worker地址')) {
+    throw new Error('请先把你自己的 Cloudflare Worker 地址填到“API 地址”里');
   }
+  if (!apiKey || !model) throw new Error('缺少 API Key 或模型名');
 
   const allItems = [];
-
-  for (let i = 0; i < dataUrls.length; i++) {
-    const url = dataUrls[i];
-    const content = [
-      { type: 'text', text: userPrompt },
-      { type: 'image_url', image_url: { url } }
-    ];
-
+  for (const url of dataUrls) {
     const res = await fetch(apiUrl, {
       method: 'POST',
       headers: {
@@ -1364,10 +1335,16 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
       },
       body: JSON.stringify({
         model,
-        temperature: 0,
+        temperature: 0.01,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content }
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: userPrompt },
+              { type: 'image_url', image_url: { url } }
+            ]
+          }
         ]
       })
     });
@@ -1378,14 +1355,10 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
     }
 
     const data = await res.json();
-    if (data.error) {
-      throw new Error(data.error.message || JSON.stringify(data.error));
-    }
+    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
 
     let text = data.choices?.[0]?.message?.content || '';
-    if (Array.isArray(text)) {
-      text = text.map(x => x.text || '').join('\n');
-    }
+    if (Array.isArray(text)) text = text.map(x => x.text || '').join('\n');
     text = String(text).replace(/```json/gi, '').replace(/```/g, '').trim();
 
     const start = text.indexOf('[');
@@ -1393,12 +1366,11 @@ async function callVisionApi(dataUrls, systemPrompt, userPrompt) {
     if (start !== -1 && end !== -1) text = text.slice(start, end + 1);
 
     let items;
-    try { items = JSON.parse(text); } catch (e) {
+    try { items = JSON.parse(text); } catch {
       throw new Error('模型返回不是合法 JSON：' + text.slice(0, 300));
     }
     if (Array.isArray(items)) allItems.push(...items);
   }
-
   return allItems;
 }
 
@@ -1413,9 +1385,7 @@ function buildFinalText(targetSquad, missingItems, reportText) {
     if (!uniqueMap.has(key)) uniqueMap.set(key, item);
   });
 
-  const unreported = Array.from(uniqueMap.values()).filter(item => {
-    return !isReported(item, reported);
-  });
+  const unreported = Array.from(uniqueMap.values()).filter(item => !isReported(item, reported));
 
   const localList = [], externalList = [];
   unreported.forEach(item => {
@@ -1447,7 +1417,7 @@ function buildFinalText(targetSquad, missingItems, reportText) {
 $('checkBtn').addEventListener('click', async () => {
   const reportText = $('report').value;
   const mode = $('shotMode').value;
-  let squad = $('squad').value.trim() || detectSquad(reportText);
+  const squad = $('squad').value.trim() || detectSquad(reportText);
   if (!squad) return alert('请输入目标中队，例如 2321');
   if (images.length === 0) return alert('请至少上传一张打卡截图');
 
@@ -1457,36 +1427,28 @@ $('checkBtn').addEventListener('click', async () => {
   $('debugCard').style.display = 'none';
 
   const modeRule = mode === 'app'
-    ? '当前仅按【模式1：手机打卡明细列表】识别：每行有姓名、中队和状态，只提取状态为“缺卡”的人。'
+    ? '当前仅按【模式1：手机打卡明细列表】识别。'
     : mode === 'excel'
-      ? '当前仅按【模式2：Excel每日统计表】识别：每行是一名学生，横向包含姓名、部门、工号及多个“打卡结果”列；只要该行任意“打卡结果”列有红色/粉色背景且文字为“缺卡”，就把该学生记为缺卡。'
-      : '请自动判断每张图是【模式1：手机打卡明细列表】还是【模式2：Excel每日统计表】，并按对应规则提取缺卡人员。';
+      ? '当前仅按【模式2：Excel每日统计表】识别，只看红色/粉色背景写着“缺卡”的行。'
+      : '请自动判断每张图是手机列表还是Excel统计表。';
 
   const systemPrompt = `
-你是考勤打卡明细识别助手，支持两种截图：
-【模式1：手机打卡明细列表】卡片列表，姓名前有两位编号或完整6位编号，下方灰色小字是中队，右侧状态可能是“缺卡 / 正常 / 未到打卡时间 / 迟到”。只提取状态为“缺卡”的人。
-【模式2：Excel每日统计表】表格列包括：姓名、部门、工号、职位、日期、班次、上班1打卡结果、下班1打卡结果、上班2打卡结果、下班2打卡结果、上班3打卡结果等。只看“打卡结果”列，凡是单元格为红色/粉色背景且写着“缺卡”的行，就是缺卡人员；同一行多个缺卡只算一次。正常、下班不打卡、未打卡、未到打卡时间都不算缺卡。
-${modeRule}
-
-只输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
-每个元素格式：
+你是考勤打卡明细识别助手。${modeRule}
+只输出 JSON 数组，不要 markdown。
+每个元素：
 {
-  "displayNo": "编号：若姓名前是两位编号如 03吉祥 就填 '03'；若姓名前是6位完整编号如 232311刘竟成 就填 '232311'；Excel工号最后两位也可作为displayNo；没有填 ''",
-  "fullNo": "完整6位编号，如 262301、232311；没有把握或没有则填 ''",
-  "name": "纯姓名，不要带编号和括号",
-  "squadLabel": "中队信息，如 2623中队、2322中队",
+  "displayNo": "姓名前编号，如03、232311；没有填''",
+  "fullNo": "完整6位编号如262301，没把握填''",
+  "name": "纯姓名",
+  "squadLabel": "中队，如2623中队",
   "status": "缺卡"
 }
-注意：
-1. 只保留缺卡记录。
-2. 多张图片重复出现的人只保留一条。
-3. 只输出合法 JSON 数组。
+只保留缺卡记录，重复人员只保留一条。
 `;
 
   try {
     const items = await callVisionApi(images, systemPrompt, '请提取所有图片中的缺卡人员，输出 JSON 数组。');
     const missingItems = items.filter(item => item && item.name && String(item.status || '').includes('缺卡'));
-
     $('resultBox').textContent = buildFinalText(squad, missingItems, reportText);
     $('resultCard').style.display = 'block';
 
@@ -1519,11 +1481,11 @@ $('copyBtn').addEventListener('click', async () => {
   }
 });
 
-// ================= Tab 2：晚就寝报备成表 =================
+// ================= 晚就寝报备成表 =================
 let dormImages = [];
 let dormRows = [];
 
-$('dormFileInput').addEventListener('change', async (e) => {
+$('dormFileInput').addEventListener('change', async e => {
   const files = Array.from(e.target.files || []);
   for (const file of files) {
     if (dormImages.length >= 9) break;
@@ -1601,17 +1563,15 @@ $('dormRecognizeBtn').addEventListener('click', async () => {
   $('dormRecognizeBtn').textContent = '识别中，请稍候...';
 
   const systemPrompt = `
-你是晚就寝报备截图识别助手。请识别图片中所有报备人员，严格输出 JSON 数组，不要输出任何多余文字或 markdown 标记。
-每个元素格式：
+你是晚就寝报备截图识别助手。严格输出 JSON 数组，不要 markdown。
+每个元素：
 {
-  "displayNo": "姓名前的编号或完整编号，如 13、232113、2435；没有则填 ''",
-  "name": "纯姓名，不要带编号",
-  "squadLabel": "姓名下方或前后的中队信息，如 2624中队",
-  "reason": "报备事由/备注，如 请假离校、红歌训练、值周晚班、督察队、仪仗队训练、校卫队等；没有则填 ''"
+  "displayNo": "编号如13、232113，没有填''",
+  "name": "纯姓名",
+  "squadLabel": "中队如2624中队",
+  "reason": "事由备注，如请假离校、红歌训练等"
 }
-注意：
-1. 去重，多张图重复出现的人只保留一条。
-2. 只输出合法 JSON 数组。
+多张图去重，只输出合法 JSON 数组。
 `;
 
   try {
@@ -1681,10 +1641,10 @@ function buildStandardTableHtml(rows) {
     <table style="font-family:'宋体',SimSun,serif;font-size:12pt;border-collapse:collapse;width:100%;max-width:700px;">
       <tr><td colspan="4" style="border:1px solid #000;text-align:center;font-weight:bold;font-size:14pt;padding:6px;">晚就寝报备汇总表</td></tr>
       <tr>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:22%;">中队</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:28%;">事由</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:35%;">人员</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:15%;">人数</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">中队</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">事由</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">人员</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">人数</td>
       </tr>
   `;
   groups.forEach(g => {
@@ -1704,10 +1664,10 @@ function buildStandardTableHtml(rows) {
     <table style="font-family:'宋体',SimSun,serif;font-size:12pt;border-collapse:collapse;width:100%;max-width:700px;">
       <tr><td colspan="4" style="border:1px solid #000;text-align:center;font-weight:bold;font-size:14pt;padding:6px;">晚就寝报备明细表</td></tr>
       <tr>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:18%;">中队</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:15%;">编号</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:22%;">姓名</td>
-        <td style="border:1px solid #000;text-align:center;padding:4px;width:45%;">事由/备注</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">中队</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">编号</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">姓名</td>
+        <td style="border:1px solid #000;text-align:center;padding:4px;">事由/备注</td>
       </tr>
   `;
   rows.forEach(r => {
